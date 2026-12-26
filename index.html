@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ネコめくり 9×9</title>
+<meta name="description" content="9×9・9色の盤面に、1色1匹・各行各列1匹・隣接不可のルールでネコを置いていくパズル。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+<style>
+/* Layout: one centered play column — header, rule chips, color strip, 9×9 board, toolbar. */
+:root{
+  color-scheme:light;
+  --bg:#f2eeeb; --panel:#ffffff; --chip:#ece6e2; --ink:#5b3a42; --ink-soft:#8d747a; --line:#7f525c;
+  --bad:#e0475f; --glow:#ffd36b; --x:#ffffff; --dim:brightness(.55) saturate(.55);
+  --t0:#e88aa3; --t1:#a5d08a; --t2:#f2c75e; --t3:#b7b4e2; --t4:#8fbbe6;
+  --t5:#f3a272; --t6:#72c7b9; --t7:#d6c4a3; --t8:#d49ed9;
+  --shadow:0 1px 0 rgba(91,58,66,.06),0 8px 24px rgba(91,58,66,.08);
+  --f-display:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  --f-body:"M PLUS Rounded 1c","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#1e1a1f; --panel:#2b2530; --chip:#352e39; --ink:#f1e4e7; --ink-soft:#b6a3a9; --line:#e9b7c3;
+  --bad:#ff6b81; --glow:#ffd36b; --x:#ffffff; --dim:brightness(.45) saturate(.5);
+  --t0:#d6738e; --t1:#8bbd70; --t2:#dfb24a; --t3:#9d99d3; --t4:#73a4d6;
+  --t5:#e08b5a; --t6:#58b2a3; --t7:#bfac8b; --t8:#bf85c6;
+  --shadow:0 1px 0 rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35); color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#1e1a1f; --panel:#2b2530; --chip:#352e39; --ink:#f1e4e7; --ink-soft:#b6a3a9; --line:#e9b7c3;
+  --bad:#ff6b81; --glow:#ffd36b; --x:#ffffff; --dim:brightness(.45) saturate(.5);
+  --t0:#d6738e; --t1:#8bbd70; --t2:#dfb24a; --t3:#9d99d3; --t4:#73a4d6;
+  --t5:#e08b5a; --t6:#58b2a3; --t7:#bfac8b; --t8:#bf85c6;
+  --shadow:0 1px 0 rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35); color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--ink)}
+body{margin:0;font-size:14px;font-family:var(--f-body);font-weight:500;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 32px;-webkit-tap-highlight-color:transparent}
+.app{max-width:540px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-family:var(--f-display);font-weight:800;font-size:1.9rem;line-height:1;margin:0;letter-spacing:.02em;text-wrap:balance}
+h1 small{display:block;font-size:.72rem;font-weight:700;color:var(--ink-soft);letter-spacing:.12em;margin-top:6px}
+.stats{display:flex;gap:8px}
+.stat{background:var(--panel);border-radius:12px;padding:6px 12px;min-width:76px;text-align:center;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:1.15rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat span{font-size:.66rem;color:var(--ink-soft);letter-spacing:.08em}
+
+.rules{background:var(--panel);border-radius:18px;padding:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;box-shadow:var(--shadow)}
+.rule{font:inherit;font-weight:700;font-size:.84rem;color:var(--ink);background:var(--chip);border:2px solid transparent;border-radius:12px;padding:12px 6px;cursor:pointer;line-height:1.3;position:relative;text-wrap:balance;transition:border-color .15s,background .15s}
+.rule[aria-pressed="true"]{border-color:var(--line);background:var(--panel)}
+.rule:focus-visible,.tool:focus-visible,.cell:focus-visible,.toggle:focus-within{outline:3px solid var(--line);outline-offset:2px}
+.rule .dot{position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:var(--bad);display:none}
+.rule.broken .dot{display:block}
+.caption{font-size:.82rem;color:var(--ink-soft);min-height:2.6em;line-height:1.35;margin:-4px 4px 0;text-wrap:pretty}
+
+.strip{display:grid;grid-template-columns:repeat(9,1fr);gap:6px}
+.sw{aspect-ratio:1;border-radius:50%;background:var(--c);display:grid;place-items:center;max-width:100%;transition:transform .2s;position:relative}
+.sw svg{width:82%;height:82%;opacity:0;transform:scale(.4);transition:opacity .2s,transform .25s cubic-bezier(.3,1.6,.6,1)}
+.sw.on svg{opacity:1;transform:scale(1)}
+.sw.bad{box-shadow:0 0 0 3px var(--bad)}
+
+.board-wrap{position:relative}
+.board{background:var(--panel);border-radius:20px;padding:10px;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px;box-shadow:var(--shadow);touch-action:none;user-select:none;-webkit-user-select:none}
+.cell{aspect-ratio:1;max-width:100%;border:0;padding:0;margin:0;border-radius:7px;background:var(--c);position:relative;cursor:pointer;display:grid;place-items:center;transition:filter .18s,box-shadow .18s,transform .08s}
+.cell:active{transform:scale(.94)}
+.cell svg{width:100%;height:100%;pointer-events:none}
+.cell .xm{width:70%;height:70%;filter:drop-shadow(0 1px 1px rgba(0,0,0,.12))}
+.cell.auto .xm{opacity:.5;width:56%;height:56%}
+.cell .cat{width:94%;height:94%;filter:drop-shadow(0 2px 2px rgba(0,0,0,.18))}
+.cell.pop .cat{animation:pop .32s cubic-bezier(.3,1.7,.6,1)}
+@keyframes pop{from{transform:scale(.3);opacity:.2}to{transform:scale(1);opacity:1}}
+.cell.bad{box-shadow:inset 0 0 0 3px var(--bad),0 0 0 2px var(--bad)}
+.cell.bad .cat{animation:shake .4s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8%)}75%{transform:translateX(8%)}}
+.board.focus .cell:not(.hl):not(.has-cat){filter:var(--dim)}
+.cell.hl{box-shadow:inset 0 0 0 2px rgba(255,255,255,.85),0 0 10px 2px var(--glow);z-index:1}
+.cell.hint{animation:hint 1.2s ease-out 2}
+@keyframes hint{0%{box-shadow:0 0 0 0 var(--glow)}60%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+
+[hidden]{display:none!important}
+.win{position:absolute;inset:0;display:grid;place-items:center;border-radius:20px;background:color-mix(in srgb,var(--panel) 55%,transparent);backdrop-filter:blur(2px)}
+.win-card{background:var(--panel);border-radius:20px;padding:22px 26px;text-align:center;box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;gap:6px;max-width:86%;animation:pop .4s cubic-bezier(.3,1.5,.6,1)}
+.win-card svg{width:72px;height:72px}
+.win-card h2{margin:0;font-family:var(--f-display);font-weight:800;font-size:1.6rem}
+.win-card p{margin:0;color:var(--ink-soft);font-size:.9rem;font-variant-numeric:tabular-nums}
+.win-card .tool{margin-top:10px}
+.board.won .cell.has-cat .cat{animation:hop .5s ease both;animation-delay:calc(var(--r) * 70ms)}
+@keyframes hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-22%)}}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tool{font:inherit;font-weight:700;font-size:.86rem;color:var(--ink);background:var(--panel);border:0;border-radius:12px;padding:10px 14px;cursor:pointer;box-shadow:var(--shadow);display:inline-flex;align-items:center;gap:6px}
+.tool svg{width:16px;height:16px;flex:none}
+.tool:disabled{opacity:.45;cursor:default}
+.tool.primary{background:var(--line);color:var(--panel)}
+.tool.armed{background:var(--bad);color:#fff}
+.toggle{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:.84rem;cursor:pointer;border-radius:12px;padding:4px}
+.toggle input{position:absolute;opacity:0;pointer-events:none}
+.sl{width:40px;height:24px;border-radius:12px;background:var(--chip);position:relative;transition:background .15s;flex:none}
+.sl::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.toggle input:checked + .sl{background:var(--line)}
+.toggle input:checked + .sl::after{transform:translateX(16px)}
+
+.toast{min-height:1.4em;font-size:.86rem;font-weight:700;color:var(--line);text-align:center}
+.help{font-size:.8rem;color:var(--ink-soft);line-height:1.6;background:var(--panel);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
+.help b{color:var(--ink)}
+.help ul{margin:0;padding-left:1.1em}
+@media (max-width:420px){h1{font-size:1.6rem}.rule{font-size:.76rem;padding:10px 4px}.board{padding:7px;gap:4px;border-radius:16px}.cell{border-radius:5px}.stat{min-width:64px;padding:5px 9px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="cat" viewBox="0 0 100 100">
+      <path d="M14 50 L19 9 L47 30 Z" fill="#221d24"/>
+      <path d="M86 50 L81 9 L53 30 Z" fill="#221d24"/>
+      <path d="M22 38 L24 18 L38 30 Z" fill="#f2a3b3"/>
+      <path d="M78 38 L76 18 L62 30 Z" fill="#f2a3b3"/>
+      <ellipse cx="50" cy="58" rx="39" ry="34" fill="#221d24"/>
+      <path d="M50 27 Q45 42 39 62 L61 62 Q55 42 50 27 Z" fill="#fbfaf8"/>
+      <ellipse cx="50" cy="77" rx="29" ry="16" fill="#fbfaf8"/>
+      <circle cx="32" cy="55" r="9.5" fill="#fbfaf8"/>
+      <circle cx="68" cy="55" r="9.5" fill="#fbfaf8"/>
+      <circle cx="33" cy="56" r="6.6" fill="#16121a"/>
+      <circle cx="67" cy="56" r="6.6" fill="#16121a"/>
+      <circle cx="35.4" cy="53.2" r="2.3" fill="#fff"/>
+      <circle cx="69.4" cy="53.2" r="2.3" fill="#fff"/>
+      <path d="M46.5 67 h7 l-3.5 4 z" fill="#ee8fa2"/>
+      <path d="M50 71 q-3 4 -6.5 2.4 M50 71 q3 4 6.5 2.4" stroke="#6d5a62" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+      <path d="M24 72 l-14 -2 M24 76 l-13 3 M76 72 l14 -2 M76 76 l13 3" stroke="#b9b1b5" stroke-width="1.2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="xm" viewBox="0 0 100 100">
+      <path d="M22 22 L78 78 M78 22 L22 78" stroke="currentColor" stroke-width="15" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main class="app">
+  <header>
+    <h1>ネコめくり<small>9×9・9色パズル</small></h1>
+    <div class="stats">
+      <div class="stat"><b id="no">—</b><span>問題</span></div>
+      <div class="stat"><b id="time">0:00</b><span>タイム</span></div>
+      <div class="stat"><b id="count">0/9</b><span>ネコ</span></div>
+    </div>
+  </header>
+
+  <div class="rules" role="group" aria-label="ルール">
+    <button class="rule" id="rule0" data-rule="0" aria-pressed="false">1色につき<br>ネコ1匹<i class="dot"></i></button>
+    <button class="rule" id="rule1" data-rule="1" aria-pressed="false">各列・各行に<br>ネコ1匹<i class="dot"></i></button>
+    <button class="rule" id="rule2" data-rule="2" aria-pressed="false">ネコ同士は<br>隣接不可<i class="dot"></i></button>
+  </div>
+  <p class="caption" id="caption">9色それぞれにネコを1匹ずつ。ルールを押すと、置いたネコがどのマスを封じるか光ります。</p>
+
+  <div class="strip" id="strip" aria-label="色ごとのネコ"></div>
+
+  <div class="board-wrap">
+    <div class="board" id="board" role="grid" aria-label="9×9の盤面"></div>
+    <div class="win" id="win" hidden>
+      <div class="win-card" role="dialog" aria-labelledby="win-title">
+        <svg aria-hidden="true"><use href="#cat"/></svg>
+        <h2 id="win-title">クリア！</h2>
+        <p id="win-detail"></p>
+        <button class="tool primary" id="next">次の問題へ</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" aria-live="polite"></div>
+
+  <div class="toolbar">
+    <button class="tool" id="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>元に戻す</button>
+    <button class="tool" id="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/></svg>ヒント</button>
+    <button class="tool" id="reset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>リセット</button>
+    <button class="tool" id="new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>新しい問題</span></button>
+    <label class="toggle" for="autox"><input type="checkbox" id="autox" checked><span class="sl"></span>自動×</label>
+  </div>
+
+  <div class="help">
+    <ul>
+      <li><b>タップ</b>：空 → × → ネコ → 空 の順に切り替わります。</li>
+      <li><b>なぞる</b>：空きマスに×をまとめて付けられます（×からなぞると消せます）。</li>
+      <li><b>キーボード</b>：矢印で移動、Space で切り替え、X で×、C でネコ。</li>
+      <li>9匹すべてをルール通りに置けばクリア。どの問題も答えは1通りです。</li>
+    </ul>
+  </div>
+</main>
+
+<script>
+(function(){
+const N = 9;
+const DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
+const RULE_TEXT = [
+  "同じ色のマスにはネコを1匹だけ。ネコを置くと、その色の他のマスはすべて使えません。",
+  "どの行・どの列にもネコは1匹だけ。ネコを置くと、同じ行と列のマスは使えません。",
+  "ネコ同士は縦・横・ななめに隣り合えません。ネコのまわり8マスは使えません。"
+];
+const DEFAULT_CAPTION = "9色それぞれにネコを1匹ずつ。ルールを押すと、置いたネコがどのマスを封じるか光ります。";
+
+/* ---------- puzzle generator (seeded, unique solution) ---------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function generate(seed){
+  const rand = mulberry32(seed * 2654435761 >>> 0);
+  const rnd = n => Math.floor(rand()*n);
+  const shuffle = a => {for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+  const inb = (r,c) => r>=0&&c>=0&&r<N&&c<N;
+
+  function randSolution(){
+    const sol=[], used=new Array(N).fill(false);
+    (function bt(r){
+      if(r===N) return true;
+      for(const c of shuffle([...Array(N).keys()])){
+        if(used[c] || (r>0 && Math.abs(sol[r-1]-c)<2)) continue;
+        used[c]=true; sol[r]=c; if(bt(r+1)) return true; used[c]=false;
+      }
+      return false;
+    })(0);
+    return sol;
+  }
+  function growRegions(sol){
+    const reg=new Array(N*N).fill(-1);
+    for(let r=0;r<N;r++) reg[r*N+sol[r]]=r;
+    let left=N*N-N;
+    while(left>0){
+      const g=rnd(N), cands=[];
+      for(let i=0;i<N*N;i++){
+        if(reg[i]!==g) continue;
+        const r=(i/N)|0, c=i%N;
+        for(const [dr,dc] of DIRS){const rr=r+dr,cc=c+dc; if(inb(rr,cc)&&reg[rr*N+cc]===-1) cands.push(rr*N+cc);}
+      }
+      if(!cands.length) continue;
+      reg[cands[rnd(cands.length)]]=g; left--;
+    }
+    return reg;
+  }
+  function findOther(reg,sol){
+    let found=null; const s=[];
+    (function bt(r,cols,regs){
+      if(r===N){ if(s.some((c,i)=>c!==sol[i])){found=s.slice();return true} return false }
+      for(let c=0;c<N;c++){
+        if(cols>>c&1) continue;
+        if(r>0 && Math.abs(s[r-1]-c)<2) continue;
+        const g=reg[r*N+c]; if(regs>>g&1) continue;
+        s[r]=c; if(bt(r+1,cols|1<<c,regs|1<<g)) return true;
+      }
+      return false;
+    })(0,0,0);
+    return found;
+  }
+  function connectedWithout(reg,g,x){
+    const cells=[]; for(let i=0;i<N*N;i++) if(reg[i]===g&&i!==x) cells.push(i);
+    if(!cells.length) return false;
+    const seen=new Set([cells[0]]), st=[cells[0]];
+    while(st.length){
+      const i=st.pop(), r=(i/N)|0, c=i%N;
+      for(const [dr,dc] of DIRS){const rr=r+dr,cc=c+dc; if(!inb(rr,cc))continue; const j=rr*N+cc; if(j!==x&&reg[j]===g&&!seen.has(j)){seen.add(j);st.push(j)}}
+    }
+    return seen.size===cells.length;
+  }
+  for(let base=0; base<5000; base++){
+    const sol=randSolution(), reg=growRegions(sol);
+    for(let k=0;k<300;k++){
+      const alt=findOther(reg,sol);
+      if(!alt){
+        const sizes=new Array(N).fill(0); reg.forEach(g=>sizes[g]++);
+        if(sizes.filter(s=>s===1).length<=1) return {reg,sol};
+        break;
+      }
+      // move one cell used only by the other solution into a neighbouring color
+      let moved=false;
+      for(const r of shuffle([...Array(N).keys()].filter(r=>alt[r]!==sol[r]))){
+        const c=alt[r], x=r*N+c, g=reg[x];
+        const nb=shuffle(DIRS.map(([dr,dc])=>[r+dr,c+dc]).filter(([rr,cc])=>inb(rr,cc)).map(([rr,cc])=>reg[rr*N+cc]).filter(h=>h!==g));
+        if(!nb.length || !connectedWithout(reg,g,x)) continue;
+        reg[x]=nb[0]; moved=true; break;
+      }
+      if(!moved) break;
+    }
+  }
+  throw new Error("generation failed");
+}
+
+/* ---------- state ---------- */
+const STORE_KEY="neko-mekuri-v1";
+let S = null;          // {seed, reg, sol, grid, elapsed, hints, won}
+let hist = [];
+let autoX = true;
+let focusRule = null;
+let cursor = 40;
+let lastPop = -1;
+
+const store = {
+  load(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"null")}catch(e){return null}},
+  save(){try{localStorage.setItem(STORE_KEY,JSON.stringify({seed:S.seed,grid:S.grid,elapsed:S.elapsed,hints:S.hints,won:S.won,autoX}))}catch(e){}}
+};
+
+const $ = id => document.getElementById(id);
+const board=$("board"), strip=$("strip");
+const cells=[], swatches=[];
+const randomSeed = () => 1 + Math.floor(Math.random()*99999);
+const seedFromHash = () => { const m=/^#no-(\d{1,6})$/.exec(location.hash); return m ? +m[1] : null };
+
+function newGame(seed, saved){
+  const {reg,sol}=generate(seed);
+  S={seed,reg,sol,grid:new Array(N*N).fill(0),elapsed:0,hints:0,won:false};
+  if(saved && saved.seed===seed && Array.isArray(saved.grid) && saved.grid.length===N*N){
+    S.grid=saved.grid.map(v=>(v===1||v===2)?v:0); S.elapsed=saved.elapsed|0; S.hints=saved.hints|0; S.won=!!saved.won;
+  }
+  hist=[]; focusRule=null; lastPop=-1;
+  if(location.hash!=="#no-"+seed){ try{history.replaceState(null,"","#no-"+seed)}catch(e){} }
+  build(); render(); store.save();
+}
+
+function build(){
+  board.innerHTML=""; cells.length=0;
+  for(let i=0;i<N*N;i++){
+    const b=document.createElement("button");
+    b.className="cell"; b.dataset.i=i; b.tabIndex = i===cursor?0:-1;
+    b.style.setProperty("--c",`var(--t${S.reg[i]})`);
+    b.style.setProperty("--r",(i/N)|0);
+    board.appendChild(b); cells.push(b);
+  }
+  strip.innerHTML=""; swatches.length=0;
+  for(let g=0;g<N;g++){
+    const d=document.createElement("div");
+    d.className="sw"; d.style.setProperty("--c",`var(--t${g})`);
+    d.innerHTML='<svg aria-hidden="true"><use href="#cat"/></svg>';
+    strip.appendChild(d); swatches.push(d);
+  }
+  $("no").textContent=S.seed;
+}
+
+/* ---------- rules ---------- */
+const rc = i => [(i/N)|0, i%N];
+function blocks(rule, cat, i){ // does cat at `cat` forbid cell i under rule?
+  if(i===cat) return false;
+  const [r1,c1]=rc(cat), [r2,c2]=rc(i);
+  if(rule===0) return S.reg[i]===S.reg[cat];
+  if(rule===1) return r1===r2 || c1===c2;
+  return Math.abs(r1-r2)<=1 && Math.abs(c1-c2)<=1;
+}
+function analyse(){
+  const cats=[]; S.grid.forEach((v,i)=>{if(v===2)cats.push(i)});
+  const bad=new Set(), broken=[false,false,false];
+  for(let a=0;a<cats.length;a++) for(let b=a+1;b<cats.length;b++)
+    for(let r=0;r<3;r++) if(blocks(r,cats[a],cats[b])){bad.add(cats[a]);bad.add(cats[b]);broken[r]=true}
+  return {cats,bad,broken};
+}
+
+/* ---------- render ---------- */
+function render(){
+  const {cats,bad,broken}=analyse();
+  const autoSet=new Set(), hlSet=new Set();
+  for(const c of cats) for(let i=0;i<N*N;i++){
+    if(S.grid[i]===2) continue;
+    if(autoX && (blocks(0,c,i)||blocks(1,c,i)||blocks(2,c,i))) autoSet.add(i);
+    if(focusRule!==null && blocks(focusRule,c,i)) hlSet.add(i);
+  }
+  board.classList.toggle("focus", focusRule!==null && cats.length>0);
+  for(let i=0;i<N*N;i++){
+    const el=cells[i], v=S.grid[i];
+    let kind = v===2 ? "cat" : v===1 ? "x" : (autoSet.has(i) ? "auto" : "empty");
+    if(el.dataset.kind!==kind){
+      el.innerHTML = kind==="cat" ? '<svg class="cat" aria-hidden="true"><use href="#cat"/></svg>'
+                   : (kind==="x"||kind==="auto") ? '<svg class="xm" aria-hidden="true" style="color:var(--x)"><use href="#xm"/></svg>' : "";
+      el.dataset.kind=kind;
+    }
+    el.classList.toggle("has-cat", v===2);
+    el.classList.toggle("auto", kind==="auto");
+    el.classList.toggle("bad", bad.has(i));
+    el.classList.toggle("hl", hlSet.has(i));
+    el.classList.toggle("pop", i===lastPop);
+    const [r,c]=rc(i);
+    el.setAttribute("aria-label", `${r+1}行${c+1}列 ${["空き","×","ネコ"][v]}${bad.has(i)?"（ルール違反）":""}`);
+  }
+  lastPop=-1;
+  const perColor=new Array(N).fill(0); cats.forEach(c=>perColor[S.reg[c]]++);
+  swatches.forEach((s,g)=>{s.classList.toggle("on",perColor[g]>0); s.classList.toggle("bad",perColor[g]>1)});
+  [0,1,2].forEach(r=>{const b=$("rule"+r); b.classList.toggle("broken",broken[r]); b.setAttribute("aria-pressed",String(focusRule===r))});
+  $("caption").textContent = focusRule===null ? DEFAULT_CAPTION
+    : RULE_TEXT[focusRule] + (cats.length ? "" : "（まずネコを1匹置いてみてください）");
+  $("count").textContent = `${cats.length}/9`;
+  $("undo").disabled = !hist.length || S.won;
+
+  const solved = cats.length===N && bad.size===0;
+  if(solved && !S.won){ S.won=true; S.wonNow=true }
+  board.classList.toggle("won", S.won);
+  $("win").hidden = !S.won;
+  if(S.won) $("win-detail").textContent = `問題 No.${S.seed}　タイム ${fmt(S.elapsed)}　ヒント ${S.hints}回`;
+  if(S.wonNow){ S.wonNow=false; toast("9匹そろいました！") }
+  $("time").textContent = fmt(S.elapsed);
+}
+const fmt = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+
+let toastTimer;
+function toast(msg){ $("toast").textContent=msg; clearTimeout(toastTimer); toastTimer=setTimeout(()=>{$("toast").textContent=""},2800) }
+
+/* ---------- actions ---------- */
+function pushHist(){ hist.push(S.grid.slice()); if(hist.length>300) hist.shift() }
+function commit(){ render(); store.save() }
+function setCell(i,v){
+  if(S.won || S.grid[i]===v) return;
+  pushHist(); S.grid[i]=v; if(v===2) lastPop=i; commit();
+}
+function cycle(i){ setCell(i,(S.grid[i]+1)%3) }
+
+// tap = cycle, drag = paint × (or erase × when starting on ×)
+let drag=null;
+board.addEventListener("pointerdown",e=>{
+  const el=e.target.closest(".cell"); if(!el||S.won) return;
+  e.preventDefault();
+  const i=+el.dataset.i; moveCursor(i,false);
+  drag={start:i,last:i,moved:false,from:S.grid[i],before:S.grid.slice()};
+  try{board.setPointerCapture(e.pointerId)}catch(err){}
+});
+board.addEventListener("pointermove",e=>{
+  if(!drag || drag.from===2) return;
+  const el=document.elementFromPoint(e.clientX,e.clientY)?.closest?.(".cell"); if(!el) return;
+  const i=+el.dataset.i; if(i===drag.last) return;
+  drag.last=i;
+  const to = drag.from===0 ? 1 : 0;
+  if(!drag.moved){ drag.moved=true; S.grid[drag.start]=to }
+  if(S.grid[i]===drag.from) S.grid[i]=to;
+  render();
+});
+function endDrag(){
+  if(!drag) return;
+  const d=drag; drag=null;
+  if(d.moved){ hist.push(d.before); if(hist.length>300) hist.shift(); commit() }
+  else cycle(d.start);
+}
+board.addEventListener("pointerup",endDrag);
+board.addEventListener("pointercancel",()=>{ if(drag&&drag.moved){S.grid=drag.before; render()} drag=null });
+
+function moveCursor(i,focus=true){
+  cells[cursor] && (cells[cursor].tabIndex=-1);
+  cursor=i; cells[i].tabIndex=0; if(focus) cells[i].focus();
+}
+board.addEventListener("keydown",e=>{
+  const el=e.target.closest(".cell"); if(!el) return;
+  const i=+el.dataset.i, [r,c]=rc(i);
+  const mv={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];
+  if(mv){ e.preventDefault(); const rr=Math.min(N-1,Math.max(0,r+mv[0])), cc=Math.min(N-1,Math.max(0,c+mv[1])); moveCursor(rr*N+cc); return }
+  if(e.key===" "||e.key==="Enter"){ e.preventDefault(); cycle(i) }
+  else if(e.key==="x"||e.key==="X"){ setCell(i,S.grid[i]===1?0:1) }
+  else if(e.key==="c"||e.key==="C"){ setCell(i,S.grid[i]===2?0:2) }
+  else if(e.key==="Backspace"||e.key==="Delete"){ e.preventDefault(); setCell(i,0) }
+});
+
+document.querySelectorAll(".rule").forEach(b=>b.addEventListener("click",()=>{
+  const r=+b.dataset.rule; focusRule = focusRule===r ? null : r; render();
+}));
+
+$("undo").addEventListener("click",()=>{ if(!hist.length) return; S.grid=hist.pop(); commit() });
+$("reset").addEventListener("click",()=>{
+  if(S.won || S.grid.every(v=>v===0)) return;
+  pushHist(); S.grid.fill(0); commit(); toast("盤面をリセットしました（元に戻すで復元できます）");
+});
+$("hint").addEventListener("click",()=>{
+  if(S.won) return;
+  const wrong=S.grid.findIndex((v,i)=>v===2 && S.sol[(i/N)|0]!==i%N);
+  if(wrong>=0){ flash(wrong); toast("光っているネコは正解の位置ではありません"); return }
+  const wrongX=S.grid.findIndex((v,i)=>v===1 && S.sol[(i/N)|0]===i%N);
+  if(wrongX>=0){ flash(wrongX); toast("光っているマスの×は間違いです"); return }
+  const rows=[...Array(N).keys()].filter(r=>S.grid[r*N+S.sol[r]]!==2);
+  if(!rows.length) return;
+  // reveal the cat in the smallest color still missing one
+  const size=new Array(N).fill(0); S.reg.forEach(g=>size[g]++);
+  rows.sort((a,b)=>size[S.reg[a*N+S.sol[a]]]-size[S.reg[b*N+S.sol[b]]]);
+  const i=rows[0]*N+S.sol[rows[0]];
+  S.hints++; setCell(i,2); flash(i); toast(`${rows[0]+1}行${S.sol[rows[0]]+1}列にネコを置きました`);
+});
+function flash(i){ const el=cells[i]; el.classList.remove("hint"); void el.offsetWidth; el.classList.add("hint"); setTimeout(()=>el.classList.remove("hint"),2500) }
+
+let armTimer=null;
+$("new").addEventListener("click",()=>{
+  const btn=$("new");
+  const inProgress = !S.won && S.grid.some(v=>v!==0);
+  if(inProgress && !btn.classList.contains("armed")){
+    btn.classList.add("armed"); btn.querySelector("span").textContent="もう一度押すと新しい問題";
+    clearTimeout(armTimer); armTimer=setTimeout(disarm,3000); return;
+  }
+  disarm(); newGame(randomSeed());
+});
+function disarm(){ const btn=$("new"); btn.classList.remove("armed"); btn.querySelector("span").textContent="新しい問題" }
+$("next").addEventListener("click",()=>newGame(randomSeed()));
+$("autox").addEventListener("change",e=>{ autoX=e.target.checked; commit() });
+window.addEventListener("hashchange",()=>{ const s=seedFromHash(); if(s&&s!==S.seed) newGame(s) });
+
+setInterval(()=>{
+  if(!S || S.won || document.hidden) return;
+  S.elapsed++; $("time").textContent=fmt(S.elapsed);
+  if(S.elapsed%5===0) store.save();
+},1000);
+
+/* ---------- boot ---------- */
+const saved = store.load();
+if(saved && typeof saved.autoX==="boolean"){ autoX=saved.autoX; $("autox").checked=autoX }
+const hashSeed=seedFromHash();
+newGame(hashSeed || (saved && saved.seed) || randomSeed(), saved);
+})();
+</script>
+</body>
+</html>
